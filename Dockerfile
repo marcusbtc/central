@@ -18,10 +18,15 @@ RUN npm run build
 
 FROM node:22-bookworm-slim
 WORKDIR /opt/central
+# openssl: o motor de schema do Prisma precisa dele para o "db push" na subida.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
+ENV CHECKPOINT_DISABLE=1
 COPY --from=build /opt/central ./
-# dados/ (SQLite, .segredo, logs) aponta para o disco persistente.
-RUN rm -rf dados && ln -s /app/dados dados
+# dados/ (SQLite, .segredo, logs) e o cache do Next apontam para o disco
+# persistente: no Vertra o resto do container não é gravável.
+RUN rm -rf dados .next/cache && ln -s /app/dados dados && ln -s /app/next-cache .next/cache
 EXPOSE 3000
-# Aplica as tabelas (idempotente) e sobe.
-CMD ["sh", "-c", "mkdir -p /app/dados && node scripts/db.mjs && exec npx next start -p ${PORT:-3000}"]
+# O cliente do Prisma e o schema já foram gerados no build; na subida só
+# aplica as tabelas (idempotente) e inicia.
+CMD ["sh", "-c", "mkdir -p /app/dados /app/next-cache && npx prisma db push && exec npx next start -p ${PORT:-3000}"]
